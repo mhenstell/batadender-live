@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>batadender live</title>
+<style>
+  :root {
+    --bg: #1b1b1b; --panel: #252525; --line: #3a3a3a; --text: #dcdcdc; --dim: #8c8c8c;
+    --accent: #5aa0e6; --warn: #e6a35a; --bad: #e66a5a; --good: #74c47a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, sans-serif; }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; padding: 16px; max-width: 1400px; margin: 0 auto; }
+  @media (max-width: 820px) { main { grid-template-columns: minmax(0, 1fr); padding: 10px; } }
+  main > * { min-width: 0; }
+  h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  h2 { font-size: 16px; margin: 0; font-weight: 600; }
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row.spread { justify-content: space-between; }
+  .stack > * + * { margin-top: 12px; }
+  button, select, input[type=number] {
+    background: #333; color: var(--text); border: 1px solid #4a4a4a; border-radius: 5px;
+    font: inherit; padding: 4px 9px;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { background: #3d3d3d; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  button.small { padding: 2px 8px; font-size: 13px; }
+  button.icon { width: 30px; padding: 2px 0; font-size: 16px; }
+  .chain { list-style: none; margin: 0; padding: 0; }
+  .effect { border-top: 1px solid var(--line); padding: 10px 0; }
+  .effect:first-child { border-top: 0; padding-top: 4px; }
+  .effect .name { font-weight: 600; flex: 1; }
+  .effect .num { color: var(--dim); font-variant-numeric: tabular-nums; width: 1.6em; }
+  .param { display: grid; grid-template-columns: 1fr 78px; gap: 2px 8px; align-items: center; margin-top: 6px; }
+  .param label { grid-column: 1 / -1; font-size: 13px; color: var(--dim); }
+  .param input[type=range] { width: 100%; accent-color: var(--accent); }
+  .param input[type=number] { width: 78px; padding: 2px 5px; font-variant-numeric: tabular-nums; }
+  .problem { color: var(--warn); font-size: 13px; margin-top: 6px; }
+  .empty { color: var(--dim); font-style: italic; padding: 8px 0; }
+  .add { border-top: 1px solid var(--line); padding-top: 10px; }
+  .add select { flex: 1; }
+  .viewer { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 16 / 9; display: grid; place-items: center; }
+  .viewer img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .viewer .msg { position: absolute; color: var(--dim); }
+  .settings { display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; }
+  .settings select { width: 100%; }
+  .hint { color: var(--dim); font-size: 13px; }
+  .status { font-size: 13px; color: var(--dim); display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; }
+  .status b { color: var(--text); font-weight: 500; }
+  .status span { min-width: 0; overflow-wrap: anywhere; }
+  .settings > * { min-width: 0; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--dim); }
+  .dot.on { background: var(--good); } .dot.off { background: var(--bad); }
+  a { color: var(--accent); }
+  .sources { margin-top: 8px; }
+  .src { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); }
+  .src:first-child { border-top: 0; }
+  .src label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+  .src input[type=radio] { accent-color: var(--accent); margin: 0; flex: none; }
+  .src .name { overflow-wrap: anywhere; }
+  .src .size { color: var(--dim); font-size: 13px; white-space: nowrap; }
+  .src .detail { display: block; color: var(--dim); font-size: 13px; }
+  .uploading { margin-top: 10px; }
+  .uploading progress { width: 100%; height: 8px; accent-color: var(--accent); }
+  .uploading .name { overflow-wrap: anywhere; min-width: 0; }
+  #toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: #333; border: 1px solid #555;
+           padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  #toast.show { opacity: 1; }
+  #toast.bad { border-color: var(--bad); }
+</style>
+</head>
+<body>
+<main>
+  <div class="stack">
+    <div class="row spread">
+      <h1>batadender live</h1>
+      <span id="conn" class="hint"></span>
+    </div>
+    <div class="viewer">
+      <img id="preview" alt="">
+      <span class="msg" id="previewMsg">waiting for a picture…</span>
+    </div>
+    <div class="row spread">
+      <label class="row hint"><input type="checkbox" id="livePreview" checked> live preview</label>
+      <a href="/api/frame.bmp" download="batadender-live.bmp" id="saveFrame">Save frame (.bmp)</a>
+    </div>
+    <section>
+      <div class="row spread">
+        <h2>Source</h2>
+        <button class="small" id="upload">Upload movie…</button>
+        <input type="file" id="movieFile" hidden
+               accept="video/*,.mkv,.webm,.mov,.avi,.ts,.m2ts,.mts,.mpg,.mpeg,.wmv,.flv,.y4m,.ogv">
+      </div>
+      <div class="sources" id="sources"></div>
+      <div class="uploading" id="uploading" hidden>
+        <div class="row spread"><span class="name" id="upName"></span><button class="small" id="upCancel">Cancel</button></div>
+        <progress id="upBar" max="1" value="0"></progress>
+        <span class="hint" id="upText"></span>
+      </div>
+      <p class="hint" id="movieHint" style="margin:8px 0 0"></p>
+    </section>
+    <section>
+      <h2>Output</h2>
+      <div class="settings" style="margin-top:10px">
+        <label for="width">Processing size</label>
+        <select id="width"></select>
+        <label for="scaling">Scaling</label>
+        <select id="scaling">
+          <option value="sharp">Sharp pixels</option>
+          <option value="smooth">Smooth</option>
+        </select>
+        <label for="dither">Dither</label>
+        <label class="row"><input type="checkbox" id="dither"> <span class="hint">sox's automatic dither, as batadender has it</span></label>
+      </div>
+      <p class="hint" style="margin:10px 0 0">Each frame is bent at the processing size and scaled up to the screen.
+        Smaller is faster, with bigger pixels; the effects' delays and speeds are in samples, so the same chain
+        looks different at each size.</p>
+    </section>
+    <section class="status" id="status"></section>
+  </div>
+
+  <section class="stack" id="chainPanel">
+    <div class="row spread">
+      <h2>Effect Chain</h2>
+      <div class="row">
+        <button class="small" id="load">Load</button>
+        <button class="small" id="save">Save</button>
+        <input type="file" id="file" accept=".json,application/json" hidden>
+      </div>
+    </div>
+    <ul class="chain" id="chain"></ul>
+    <div class="row add">
+      <select id="newType"></select>
+      <button id="add">Add</button>
+    </div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+let schema = [];          // [{name, params: [{key, label, min, max, default}]}]
+let chain = [];           // batadender's format: [{"Echo": {...}}, "Flanger", ...]
+let problems = [];
+let version = 0;          // the server's state version we last saw
+let lastEdit = 0;         // when this page last changed something
+let dragging = false;     // a slider is being dragged
+
+const kindOf = (e) => typeof e === "string" ? e : Object.keys(e)[0];
+const paramsOf = (e) => typeof e === "string" ? {} : e[kindOf(e)];
+const schemaFor = (name) => schema.find((s) => s.name === name) || {name, params: []};
+
+function toast(msg, bad) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "show" + (bad ? " bad" : "");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.className = "", 2500);
+}
+
+async function api(method, path, body) {
+  const r = await fetch(path, {method, headers: body ? {"Content-Type": "application/json"} : {},
+                               body: body ? JSON.stringify(body) : undefined, cache: "no-store"});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+// ---- sending changes: at most one request in flight, the newest chain wins, ~12 a second
+let sendTimer = null, sending = false, pending = false;
+function sendChain() {
+  lastEdit = Date.now();
+  pending = true;
+  if (!sendTimer && !sending) sendTimer = setTimeout(flush, 80);
+}
+async function flush() {
+  sendTimer = null;
+  if (!pending) return;
+  pending = false;
+  sending = true;
+  try {
+    const s = await api("PUT", "/api/chain", chain);
+    version = s.version;
+    problems = s.problems;
+    showProblems();
+  } catch (e) {
+    toast("Couldn't change the chain: " + e.message, true);
+  }
+  sending = false;
+  if (pending) sendTimer = setTimeout(flush, 80);
+}
+
+async function sendSettings(s) {
+  lastEdit = Date.now();
+  try {
+    const st = await api("PUT", "/api/settings", s);
+    version = st.version;
+    applySettings(st.settings);
+  } catch (e) {
+    toast("Couldn't change the setting: " + e.message, true);
+  }
+}
+
+// ---- the chain panel
+function step(p) {
+  const span = p.max - p.min;
+  return span >= 500 ? 1 : span >= 50 ? 0.1 : span >= 5 ? 0.01 : 0.001;
+}
+function fmt(v, st) {
+  const d = st >= 1 ? 0 : st >= 0.1 ? 1 : st >= 0.01 ? 2 : 3;
+  return String(Number(v.toFixed(d)));
+}
+
+function render() {
+  const ul = $("chain");
+  ul.textContent = "";
+  if (!chain.length) {
+    const li = document.createElement("li");
+    li.className = "empty";
+    li.textContent = "No effects: the picture goes through unchanged.";
+    ul.append(li);
+  }
+  chain.forEach((e, i) => {
+    const kind = kindOf(e), sc = schemaFor(kind), vals = paramsOf(e);
+    const li = document.createElement("li");
+    li.className = "effect";
+    const head = document.createElement("div");
+    head.className = "row";
+    head.innerHTML = `<span class="num">${i + 1}</span><span class="name"></span>`;
+    head.querySelector(".name").textContent = kind;
+    const btn = (label, title, fn, disabled) => {
+      const b = document.createElement("button");
+      b.className = "icon";
+      b.textContent = label;
+      b.title = title;
+      b.disabled = disabled;
+      b.onclick = fn;
+      head.append(b);
+    };
+    btn("↑", "Move up", () => move(i, -1), i === 0);
+    btn("↓", "Move down", () => move(i, 1), i === chain.length - 1);
+    btn("×", "Remove", () => { chain.splice(i, 1); render(); sendChain(); }, false);
+    li.append(head);
+
+    for (const p of sc.params) {
+      const st = step(p);
+      const div = document.createElement("div");
+      div.className = "param";
+      const id = `p${i}_${p.key}`;
+      div.innerHTML = `<label for="${id}"></label><input type="range" id="${id}"><input type="number">`;
+      div.querySelector("label").textContent = p.label;
+      const range = div.querySelector("input[type=range]"), num = div.querySelector("input[type=number]");
+      for (const inp of [range, num]) {
+        inp.min = p.min; inp.max = p.max; inp.step = st;
+      }
+      num.step = "any";
+      const v = vals[p.key] ?? p.default;
+      range.value = v;
+      num.value = fmt(v, st);
+      range.oninput = () => {
+        const x = Number(range.value);
+        num.value = fmt(x, st);
+        vals[p.key] = x;
+        sendChain();
+      };
+      range.onpointerdown = () => dragging = true;
+      num.onchange = () => {
+        let x = Number(num.value);
+        if (!Number.isFinite(x)) x = p.default;
+        // like batadender's sliders: the panel's range
+        x = Math.min(p.max, Math.max(p.min, x));
+        num.value = String(x);
+        range.value = x;
+        vals[p.key] = x;
+        sendChain();
+      };
+      li.append(div);
+    }
+    const prob = document.createElement("div");
+    prob.className = "problem";
+    prob.dataset.index = i;
+    li.append(prob);
+    ul.append(li);
+  });
+  showProblems();
+}
+
+function showProblems() {
+  document.querySelectorAll(".problem").forEach((d) => {
+    const p = problems[Number(d.dataset.index)];
+    d.textContent = p ? `sox would refuse this (${p}); it's left out` : "";
+  });
+}
+
+function move(i, d) {
+  const j = i + d;
+  if (j < 0 || j >= chain.length) return;
+  [chain[i], chain[j]] = [chain[j], chain[i]];
+  render();
+  sendChain();
+}
+
+function newEffect(name) {
+  const sc = schemaFor(name);
+  if (!sc.params.length) return name;
+  const v = {};
+  for (const p of sc.params) v[p.key] = p.default;
+  return {[name]: v};
+}
+
+// ---- settings
+const widths = [0, 1920, 1280, 960, 640, 480, 320, 240, 160];
+let inputSize = null;
+function fillWidths(current) {
+  const sel = $("width");
+  const list = widths.includes(current) ? widths : [...widths, current].sort((a, b) => (a || 1e9) - (b || 1e9)).reverse();
+  sel.textContent = "";
+  for (const w of list) {
+    const o = document.createElement("option");
+    o.value = w;
+    let label = w ? `${w} wide` : "Input size";
+    if (inputSize) {
+      const iw = inputSize[0], ih = inputSize[1];
+      const pw = w && w < iw ? w : iw, ph = Math.max(1, Math.round(ih * pw / iw));
+      label = w ? `${pw}×${ph}` + (w >= iw ? " (input size)" : "") : `Input size (${iw}×${ih})`;
+    }
+    o.textContent = label;
+    sel.append(o);
+  }
+  sel.value = current;
+}
+let settings = {};
+function applySettings(s) {
+  settings = s;
+  fillWidths(s.width);
+  $("scaling").value = s.smooth ? "smooth" : "sharp";
+  $("dither").checked = s.dither;
+}
+$("width").onchange = () => sendSettings({width: Number($("width").value)});
+$("scaling").onchange = () => sendSettings({smooth: $("scaling").value === "smooth"});
+$("dither").onchange = () => sendSettings({dither: $("dither").checked});
+
+// ---- source: the live input or a movie
+const fmtSize = (b) => b >= 1e9 ? (b / 1e9).toFixed(1) + " GB" : b >= 1e6 ? Math.round(b / 1e6) + " MB"
+                     : Math.max(1, Math.round(b / 1e3)) + " kB";
+const fmtTime = (t) => {
+  t = Math.max(0, Math.floor(t));
+  const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+};
+let movies = {movies: [], free: null};
+let selected = null;        // the movie playing, null = the input
+let sourcesKey = "";
+let switching = false;
+let lastMovieError = null;
+
+function inputDetail(i) {
+  if (!i.signal) return i.error || (i.streaming ? "no frames" : "not open");
+  return `${i.width}×${i.height}${i.hdmi ? `, HDMI ${i.hdmi}` : ""}, ${i.fps} fps`;
+}
+function movieDetail(m) {
+  if (!m) return "";
+  return `${m.width}×${m.height} ${m.codec}, ${m.fps} fps, ${fmtTime(m.position)} / ${fmtTime(m.duration)}` +
+         (m.loops ? `, loop ${m.loops + 1}` : "") + (m.hardware ? ", hardware decoding" : "");
+}
+
+function renderSources(st) {
+  const key = JSON.stringify([selected, movies.movies.map((m) => [m.name, m.size])]);
+  const box = $("sources");
+  if (key !== sourcesKey) {
+    sourcesKey = key;
+    box.textContent = "";
+    const row = (value, label, size) => {
+      const div = document.createElement("div");
+      div.className = "src";
+      const lab = document.createElement("label");
+      const radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "src";
+      radio.checked = value === selected;
+      radio.onchange = () => setSource(value);
+      const text = document.createElement("span");
+      text.innerHTML = `<span class="name"></span><span class="detail"></span>`;
+      text.querySelector(".name").textContent = label;
+      lab.append(radio, text);
+      div.append(lab);
+      div.dataset.value = value === null ? "" : value;
+      if (value !== null) {
+        const sz = document.createElement("span");
+        sz.className = "size";
+        sz.textContent = fmtSize(size);
+        const del = document.createElement("button");
+        del.className = "icon";
+        del.textContent = "×";
+        del.title = "Delete this movie";
+        del.onclick = () => deleteMovie(value);
+        div.append(sz, del);
+      }
+      box.append(div);
+    };
+    row(null, "Live input");
+    for (const m of movies.movies) row(m.name, m.name, m.size);
+  }
+  // details: the input's state, and the playing movie's position
+  for (const div of box.children) {
+    const d = div.querySelector(".detail");
+    if (!st) continue;
+    if (div.dataset.value === "") d.textContent = (st.input.device ? st.input.device + ": " : "") + inputDetail(st.input);
+    else d.textContent = st.movie && st.movie.name === div.dataset.value ? movieDetail(st.movie) : "";
+  }
+  $("movieHint").textContent = movies.free === null ? "" :
+    (movies.movies.length ? "" : "Upload a movie to play it, looping, in place of the input. ") +
+    `${fmtSize(movies.free)} free for movies.`;
+}
+
+async function setSource(name) {
+  switching = true;
+  try {
+    const s = await api("PUT", "/api/source", {movie: name});
+    adopt(s);
+  } catch (e) {
+    toast(e.message, true);
+    sourcesKey = "";  // put the radio buttons back as they were
+    renderSources(null);
+  }
+  switching = false;
+}
+
+async function deleteMovie(name) {
+  if (!confirm(`Delete ${name}?`)) return;
+  try {
+    adopt(await api("DELETE", "/api/movies/" + encodeURIComponent(name)));
+    toast(`Deleted ${name}`);
+  } catch (e) {
+    toast(`Couldn't delete ${name}: ${e.message}`, true);
+  }
+}
+
+// The source parts of a state from the server
+function adopt(s) {
+  movies = s.movies;
+  selected = s.movie;
+  if (s.movieError && s.movieError !== lastMovieError) toast("Movie stopped: " + s.movieError, true);
+  lastMovieError = s.movieError;
+  renderSources(s.status);
+}
+
+// ---- upload: straight into the movies folder, then playing
+let upload = null;
+$("upload").onclick = () => $("movieFile").click();
+$("upCancel").onclick = () => upload && upload.abort();
+$("movieFile").onchange = () => {
+  const f = $("movieFile").files[0];
+  $("movieFile").value = "";
+  if (!f) return;
+  if (upload) { toast("One upload at a time", true); return; }
+  if (movies.free !== null && f.size + 64e6 > movies.free) {
+    toast(`Not enough space for ${f.name}: ${fmtSize(f.size)}, with ${fmtSize(movies.free)} free`, true);
+    return;
+  }
+  const xhr = new XMLHttpRequest();
+  upload = xhr;
+  const start = Date.now();
+  $("uploading").hidden = false;
+  $("upload").disabled = true;
+  $("upName").textContent = f.name;
+  $("upBar").value = 0;
+  $("upText").textContent = `0 of ${fmtSize(f.size)}`;
+  xhr.upload.onprogress = (e) => {
+    const done = e.loaded / (e.total || f.size);
+    const rate = e.loaded / Math.max(0.001, (Date.now() - start) / 1000);
+    $("upBar").value = done;
+    $("upText").textContent = done >= 1 ? "checking the movie…" :
+      `${fmtSize(e.loaded)} of ${fmtSize(f.size)}, ${(rate / 1e6).toFixed(1)} MB/s`;
+  };
+  const finish = () => {
+    upload = null;
+    $("uploading").hidden = true;
+    $("upload").disabled = false;
+  };
+  xhr.onload = async () => {
+    finish();
+    let j = {};
+    try { j = JSON.parse(xhr.responseText); } catch (e) {}
+    if (xhr.status !== 200) {
+      toast(`Couldn't upload ${f.name}: ${j.error || xhr.statusText || "error " + xhr.status}`, true);
+      return;
+    }
+    toast(`Uploaded ${j.name}`);
+    await setSource(j.name);
+  };
+  xhr.onerror = () => { finish(); toast(`The upload of ${f.name} broke off`, true); };
+  xhr.onabort = () => { finish(); toast("Upload cancelled"); };
+  xhr.open("PUT", "/api/movies/" + encodeURIComponent(f.name));
+  xhr.send(f);
+};
+
+// ---- status
+function showStatus(st) {
+  const i = st.input, p = st.processing, o = st.output;
+  const rows = [];
+  const inText = i.signal
+    ? `${i.width}×${i.height} ${i.format}${i.hdmi ? `, HDMI ${i.hdmi}` : ""}, ${i.fps} fps`
+    : (i.error || (i.streaming ? "no frames" : "not open"));
+  rows.push(["Input", `<span class="dot ${i.signal ? "on" : "off"}"></span><b></b>`,
+             `${i.device}: ${inText}` + (st.source === "movie" ? " (not shown while a movie plays)" : "")]);
+  if (st.movie) rows.push(["Movie", `<span class="dot on"></span><b></b>`, `${st.movie.name}: ${movieDetail(st.movie)}`]);
+  rows.push(["Effects", "<b></b>", p.width ? `${p.width}×${p.height}, ${p.fps} fps, ${p.ms} ms a frame on ${p.threads} threads` : "—"]);
+  let out = o.monitor ? `${o.monitor}, ${o.width}×${o.height} @ ${o.refresh} Hz` : "—";
+  if (o.latency) out += `, ${o.latency.ms} ms from input to screen`;
+  rows.push(["Output", "<b></b>", out]);
+  const el = $("status");
+  el.textContent = "";
+  for (const [k, html, text] of rows) {
+    const a = document.createElement("span"); a.textContent = k;
+    const b = document.createElement("span"); b.innerHTML = html; b.querySelector("b").textContent = text;
+    el.append(a, b);
+  }
+  const size = i.width ? [i.width, i.height] : null;
+  if (JSON.stringify(size) !== JSON.stringify(inputSize)) {
+    inputSize = size;
+    fillWidths(settings.width ?? 0);
+  }
+  return i.signal;
+}
+
+// ---- state polling: picks up changes made from another browser
+let online = true;
+async function poll() {
+  try {
+    const s = await api("GET", "/api/state");
+    if (!online) { online = true; $("conn").textContent = ""; }
+    const quiet = Date.now() - lastEdit > 1500 && !dragging && !sending && !pending;
+    if (s.version !== version && quiet) {
+      version = s.version;
+      const active = document.activeElement;
+      const editing = active && active.type === "number" && $("chain").contains(active);
+      if (!editing && JSON.stringify(s.chain) !== JSON.stringify(chain)) {
+        chain = s.chain;
+        render();
+      }
+      applySettings(s.settings);
+    }
+    problems = s.problems;
+    showProblems();
+    signal = showStatus(s.status);
+    if (!switching) adopt(s);
+  } catch (e) {
+    online = false;
+    $("conn").textContent = "can't reach batadender-live";
+  }
+  setTimeout(poll, 1500);
+}
+addEventListener("pointerup", () => dragging = false);
+addEventListener("pointercancel", () => dragging = false);
+
+// ---- preview: the next picture is asked for once the last has arrived
+let signal = false;
+function nextPreview() {
+  const img = $("preview");
+  if (!$("livePreview").checked || document.hidden) { setTimeout(nextPreview, 500); return; }
+  const probe = new Image();
+  probe.onload = () => {
+    img.src = probe.src;
+    $("previewMsg").textContent = "";
+    setTimeout(nextPreview, 150);
+  };
+  probe.onerror = () => {
+    img.removeAttribute("src");
+    $("previewMsg").textContent = online ? "no picture: no input signal" : "not connected";
+    setTimeout(nextPreview, 1000);
+  };
+  probe.src = "/api/preview.jpg?t=" + Date.now();
+}
+// Revoke nothing: the browser drops old images itself (they're plain URLs)
+
+// ---- load and save, in batadender's file format
+$("save").onclick = () => {
+  const blob = new Blob([JSON.stringify(chain)], {type: "application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "chain.json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$("load").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0];
+  $("file").value = "";
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    const s = await api("PUT", "/api/chain", j);
+    version = s.version;
+    chain = s.chain;
+    problems = s.problems;
+    render();
+    toast(`Loaded ${f.name}`);
+  } catch (e) {
+    toast(`Couldn't load ${f.name}: ${e.message}`, true);
+  }
+};
+
+$("add").onclick = () => {
+  chain.push(newEffect($("newType").value));
+  render();
+  sendChain();
+};
+
+// ---- start
+(async () => {
+  try {
+    schema = await api("GET", "/api/schema");
+    for (const s of schema) {
+      const o = document.createElement("option");
+      o.textContent = s.name;
+      $("newType").append(o);
+    }
+    const s = await api("GET", "/api/state");
+    version = s.version;
+    chain = s.chain;
+    problems = s.problems;
+    applySettings(s.settings);
+    signal = showStatus(s.status);
+    adopt(s);
+    render();
+  } catch (e) {
+    $("conn").textContent = "can't reach batadender-live";
+  }
+  setTimeout(poll, 1500);
+  nextPreview();
+})();
+</script>
+</body>
+</html>
